@@ -15,6 +15,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -74,6 +75,36 @@ class ActivityRecorderTests {
 		assertThat(theirs.unreadCount()).isEqualTo(1);
 		assertThat(pushed).containsExactly(PARTNER + "|코스가 공유되었어요");
 		assertThat(notificationService.list(ACTOR, null, 20).items()).isEmpty();
+	}
+
+	@Test
+	@DisplayName("호출한 트랜잭션이 커밋된 뒤에만 푸시를 보낸다")
+	void sendsPushAfterCallerCommit() {
+		List<String> pushed = new ArrayList<>();
+		ActivityRecorder recorder = recorder((memberId, title, body) -> pushed.add(title));
+
+		new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+			recorder.record(shared(PARTNER));
+			assertThat(pushed).isEmpty();
+		});
+
+		assertThat(pushed).containsExactly("코스가 공유되었어요");
+	}
+
+	@Test
+	@DisplayName("호출한 트랜잭션이 롤백되면 푸시를 보내지 않고 기록과 알림도 남기지 않는다")
+	void rollsBackWithCallerWithoutSendingPush() {
+		List<String> pushed = new ArrayList<>();
+		ActivityRecorder recorder = recorder((memberId, title, body) -> pushed.add(title));
+
+		new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+			recorder.record(shared(PARTNER));
+			status.setRollbackOnly();
+		});
+
+		assertThat(pushed).isEmpty();
+		assertThat(activityService.list(ACTOR, null, 20).items()).isEmpty();
+		assertThat(notificationService.list(PARTNER, null, 20).items()).isEmpty();
 	}
 
 	@Test

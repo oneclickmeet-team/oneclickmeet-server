@@ -232,6 +232,29 @@ class SharedCourseCancellationIntegrationTests {
 	}
 
 	@Test
+	void recordsCancellationForTheActorAndNotifiesTheOtherMemberOnlyOnce() throws Exception {
+		cancel(outsider).andExpect(status().isNotFound());
+		cancel(partner).andExpect(status().isNoContent());
+		cancel(partner).andExpect(status().isNoContent());
+		cancel(owner).andExpect(status().isNoContent());
+
+		mvc.perform(get("/api/v1/activities").with(member(partner))).andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.items[*].type").value(contains("COURSE_SHARE_CANCELED")))
+			.andExpect(jsonPath("$.data.items[0].targetType").value("SHARED_COURSE"))
+			.andExpect(jsonPath("$.data.items[0].targetId").value(sharedCourseId));
+		mvc.perform(get("/api/v1/notifications").with(member(owner))).andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.items[*].type").value(contains("COURSE_SHARE_CANCELED")))
+			.andExpect(jsonPath("$.data.items[0].targetType").value("SHARED_COURSE"))
+			.andExpect(jsonPath("$.data.items[0].targetId").value(sharedCourseId));
+		mvc.perform(get("/api/v1/activities").with(member(owner))).andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.items[*].type").value(contains("COURSE_SHARED")));
+		mvc.perform(get("/api/v1/notifications").with(member(partner))).andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.items[*].type").value(contains("COURSE_SHARED")));
+		mvc.perform(get("/api/v1/activities").with(member(outsider))).andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.items").isEmpty());
+	}
+
+	@Test
 	void returnsNoContentForConcurrentCancelsAndRetriesAfterGraceWithoutMakingMoreCopies() throws Exception {
 		assertThat(concurrently(() -> cancel(owner).andReturn().getResponse().getStatus(),
 			() -> cancel(partner).andReturn().getResponse().getStatus())).containsExactly(204, 204);

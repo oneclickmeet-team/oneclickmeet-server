@@ -1,5 +1,8 @@
 package com.hsu.oneclickmeet.domain.course.service;
 
+import com.hsu.oneclickmeet.domain.activity.entity.ActivityType;
+import com.hsu.oneclickmeet.domain.activity.service.ActivityEvent;
+import com.hsu.oneclickmeet.domain.activity.service.ActivityRecorder;
 import com.hsu.oneclickmeet.domain.couple.entity.Couple;
 import com.hsu.oneclickmeet.domain.couple.entity.CoupleStatus;
 import com.hsu.oneclickmeet.domain.couple.exception.CoupleErrorCode;
@@ -25,15 +28,17 @@ public class SharedCourseCancellationService {
 	private final CoupleRepository couples;
 	private final SharedCourseCancellationCopyRepository cancellationCopies;
 	private final SharedCourseCopyService copyService;
+	private final ActivityRecorder activityRecorder;
 	private final Clock clock;
 
 	public SharedCourseCancellationService(SharedCourseRepository sharedCourses, CoupleRepository couples,
 			SharedCourseCancellationCopyRepository cancellationCopies, SharedCourseCopyService copyService,
-			@Qualifier("coupleClock") Clock clock) {
+			ActivityRecorder activityRecorder, @Qualifier("coupleClock") Clock clock) {
 		this.sharedCourses = sharedCourses;
 		this.couples = couples;
 		this.cancellationCopies = cancellationCopies;
 		this.copyService = copyService;
+		this.activityRecorder = activityRecorder;
 		this.clock = clock;
 	}
 
@@ -65,6 +70,8 @@ public class SharedCourseCancellationService {
 		SharedCourse shared = current.get();
 		copyService.copyForMembers(shared, couple, now);
 		sharedCourses.delete(shared);
+		activityRecorder.record(new ActivityEvent(memberId, couple.partnerId(memberId),
+				ActivityType.COURSE_SHARE_CANCELED, "SHARED_COURSE", sharedCourseId, "코스 공유를 취소했어요"));
 	}
 
 	private void requireCompletedCancellation(long memberId, long sharedCourseId) {

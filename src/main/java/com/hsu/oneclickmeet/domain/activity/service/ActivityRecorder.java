@@ -9,6 +9,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -42,15 +44,23 @@ public class ActivityRecorder {
 			if (notifies) {
 				notificationService.create(event.recipientMemberId(), event.type(), title, event.summary(),
 						event.targetType(), event.targetId());
+				// The recorder can join the transaction of the operation being recorded.
+				TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+					@Override
+					public void afterCommit() {
+						sendPush(event, title);
+					}
+				});
 			}
 		});
-		if (notifies) {
-			try {
-				pushSender.send(event.recipientMemberId(), title, event.summary());
-			} catch (RuntimeException exception) {
-				// 푸시는 부가 기능이다. 내용(제목·본문)은 사용자 데이터이므로 로그에 남기지 않는다.
-				log.warn("푸시 전송에 실패했습니다. type={}", event.type());
-			}
+	}
+
+	private void sendPush(ActivityEvent event, String title) {
+		try {
+			pushSender.send(event.recipientMemberId(), title, event.summary());
+		} catch (RuntimeException exception) {
+			// 푸시는 부가 기능이다. 내용(제목·본문)은 사용자 데이터이므로 로그에 남기지 않는다.
+			log.warn("푸시 전송에 실패했습니다. type={}", event.type());
 		}
 	}
 

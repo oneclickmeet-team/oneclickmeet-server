@@ -1,5 +1,7 @@
 package com.hsu.oneclickmeet.domain.course.service;
 
+import com.hsu.oneclickmeet.domain.activity.entity.ActivityType;
+import com.hsu.oneclickmeet.domain.activity.service.ActivityService;
 import com.hsu.oneclickmeet.domain.couple.entity.Couple;
 import com.hsu.oneclickmeet.domain.couple.repository.CoupleRepository;
 import com.hsu.oneclickmeet.domain.course.dto.request.CreateCourseRequest;
@@ -8,6 +10,8 @@ import com.hsu.oneclickmeet.domain.course.dto.request.CreateCourseRequest.PlaceR
 import com.hsu.oneclickmeet.domain.course.dto.request.UpdateCourseRequest;
 import com.hsu.oneclickmeet.domain.course.dto.response.CourseListResponse.Item;
 import com.hsu.oneclickmeet.domain.course.exception.CourseErrorCode;
+import com.hsu.oneclickmeet.domain.notification.dto.response.NotificationResponse;
+import com.hsu.oneclickmeet.domain.notification.service.NotificationService;
 import com.hsu.oneclickmeet.global.exception.BusinessException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -48,6 +52,12 @@ class CourseDeleteServiceTests {
 	@Autowired
 	private JdbcTemplate jdbc;
 
+	@Autowired
+	private ActivityService activityService;
+
+	@Autowired
+	private NotificationService notificationService;
+
 	@Test
 	void closesPersonalAccessAndPreservesSharedAndOtherPersonalCopies() {
 		long ownerId = 401L;
@@ -82,6 +92,14 @@ class CourseDeleteServiceTests {
 				""", Long.class, shared.sharedCourseId())).isOne();
 		assertThat(jdbc.queryForObject("select place_memo from course_place where course_id = ? and visit_order = 1",
 				String.class, courseId)).isEqualTo("예약 내용");
+		assertThat(activityService.list(ownerId, null, 20).items())
+				.filteredOn(item -> item.type() == ActivityType.COURSE_DELETED)
+				.singleElement().satisfies(item -> {
+					assertThat(item.targetType()).isEqualTo("COURSE");
+					assertThat(item.targetId()).isEqualTo(courseId);
+				});
+		assertThat(notificationService.list(otherOwnerId, null, 20).items())
+				.extracting(NotificationResponse::type).containsExactly(ActivityType.COURSE_SHARED);
 	}
 
 	@Test
@@ -93,6 +111,8 @@ class CourseDeleteServiceTests {
 		assertNotFound(() -> deleteService.delete(otherMemberId, courseId));
 		assertNotFound(() -> deleteService.delete(otherMemberId, Long.MAX_VALUE));
 		assertThat(readService.detail(ownerId, courseId).courseId()).isEqualTo(courseId);
+		assertThat(activityService.list(otherMemberId, null, 20).items()).isEmpty();
+		assertThat(notificationService.list(ownerId, null, 20).items()).isEmpty();
 	}
 
 	private static void assertNotFound(Runnable operation) {

@@ -228,7 +228,8 @@ class SharedCourseIntegrationTests {
 		var first = share(owner, firstCourse, key).andExpect(status().isCreated()).andReturn().getResponse();
 		long firstSharedId = JsonPath.parse(first.getContentAsString()).read("$.data.sharedCourseId", Long.class);
 
-		assertThat(createShare(owner, secondCourse, key)).isNotEqualTo(firstSharedId);
+		long secondSharedId = createShare(owner, secondCourse, key);
+		assertThat(secondSharedId).isNotEqualTo(firstSharedId);
 		share(owner, firstCourse, UUID.randomUUID()).andExpect(status().isConflict())
 			.andExpect(jsonPath("$.error.code").value("COURSE-0409-04"));
 
@@ -240,6 +241,20 @@ class SharedCourseIntegrationTests {
 			.andExpect(jsonPath("$.error.code").value("COURSE-0409-04"));
 		mvc.perform(get(LIST).with(member(owner))).andExpect(status().isOk())
 			.andExpect(jsonPath("$.data.items.length()").value(2));
+		mvc.perform(get("/api/v1/activities").with(member(owner))).andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.items[*].type").value(contains("COURSE_SHARED", "COURSE_SHARED")))
+			.andExpect(jsonPath("$.data.items[*].targetType").value(contains("SHARED_COURSE", "SHARED_COURSE")))
+			.andExpect(jsonPath("$.data.items[0].targetId").value(secondSharedId))
+			.andExpect(jsonPath("$.data.items[1].targetId").value(firstSharedId));
+		mvc.perform(get("/api/v1/notifications").with(member(partner))).andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.items[*].type").value(contains("COURSE_SHARED", "COURSE_SHARED")))
+			.andExpect(jsonPath("$.data.items[*].targetType").value(contains("SHARED_COURSE", "SHARED_COURSE")))
+			.andExpect(jsonPath("$.data.items[0].targetId").value(secondSharedId))
+			.andExpect(jsonPath("$.data.items[1].targetId").value(firstSharedId));
+		mvc.perform(get("/api/v1/activities").with(member(partner))).andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.items").isEmpty());
+		mvc.perform(get("/api/v1/notifications").with(member(owner))).andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.items").isEmpty());
 	}
 
 	@Test
