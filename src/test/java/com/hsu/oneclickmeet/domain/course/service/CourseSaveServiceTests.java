@@ -28,7 +28,8 @@ import static org.assertj.core.api.Assertions.tuple;
 @ActiveProfiles("test")
 class CourseSaveServiceTests {
 
-	private static final CoursePlaceLookup AVAILABLE_PLACES = (memberId, placeId) -> Optional.of("장소 " + placeId);
+	private static final CoursePlaceLookup AVAILABLE_PLACES = (memberId, placeId) ->
+		Optional.of(new CoursePlaceLookup.Place("장소 " + placeId, null, null, null, 0.0, 0.0));
 
 	@Autowired
 	private CourseSaveService service;
@@ -41,7 +42,7 @@ class CourseSaveServiceTests {
 		long memberId = 101L;
 		long courseId = service.save(memberId, UUID.randomUUID(), request("  연남 코스  "), (owner, placeId) -> {
 			assertThat(owner).isEqualTo(memberId);
-			return AVAILABLE_PLACES.findPlaceName(owner, placeId);
+			return AVAILABLE_PLACES.findPlace(owner, placeId);
 		});
 
 		assertThat(jdbc.queryForObject("select course_name from course where course_id = ?", String.class, courseId))
@@ -99,7 +100,7 @@ class CourseSaveServiceTests {
 			var first = executor.submit(() -> service.save(memberId, key, request, (owner, placeId) -> {
 				lookupStarted.countDown();
 				await(finishLookup);
-				return AVAILABLE_PLACES.findPlaceName(owner, placeId);
+				return AVAILABLE_PLACES.findPlace(owner, placeId);
 			}));
 			try {
 				await(lookupStarted);
@@ -124,7 +125,9 @@ class CourseSaveServiceTests {
 		Long menuCount = jdbc.queryForObject("select count(*) from course_place_item", Long.class);
 
 		assertThatThrownBy(() -> service.save(memberId, key, request, (owner, placeId) ->
-				placeId == 501L ? Optional.of("가".repeat(256)) : AVAILABLE_PLACES.findPlaceName(owner, placeId)))
+				placeId == 501L
+					? Optional.of(new CoursePlaceLookup.Place("가".repeat(256), null, null, null, 0.0, 0.0))
+					: AVAILABLE_PLACES.findPlace(owner, placeId)))
 				.isInstanceOf(DataIntegrityViolationException.class)
 				.rootCause().hasMessageContaining("Data too long for column 'place_name'");
 

@@ -2,6 +2,7 @@ package com.hsu.oneclickmeet.domain.course.controller;
 
 import com.hsu.oneclickmeet.domain.couple.entity.Couple;
 import com.hsu.oneclickmeet.domain.couple.repository.CoupleRepository;
+import com.hsu.oneclickmeet.domain.course.dto.request.CoursePlaceSnapshotRequest;
 import com.hsu.oneclickmeet.domain.course.dto.request.CreateCourseRequest;
 import com.hsu.oneclickmeet.domain.course.dto.request.CreateCourseRequest.MenuRequest;
 import com.hsu.oneclickmeet.domain.course.dto.request.CreateCourseRequest.PlaceRequest;
@@ -9,6 +10,9 @@ import com.hsu.oneclickmeet.domain.course.repository.CourseRequestLock;
 import com.hsu.oneclickmeet.domain.course.service.CoursePlaceLookup;
 import com.hsu.oneclickmeet.domain.course.service.CourseSaveService;
 import com.hsu.oneclickmeet.domain.course.service.CourseShareService;
+import com.hsu.oneclickmeet.domain.place.entity.PlaceProvider;
+import com.hsu.oneclickmeet.domain.place.entity.SavedPlace;
+import com.hsu.oneclickmeet.domain.place.repository.SavedPlaceRepository;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -75,6 +79,9 @@ class SharedCourseUpdateIntegrationTests {
 	private CoupleRepository coupleRepository;
 
 	@Autowired
+	private SavedPlaceRepository savedPlaceRepository;
+
+	@Autowired
 	private CourseRequestLock requestLock;
 
 	@Autowired
@@ -82,9 +89,6 @@ class SharedCourseUpdateIntegrationTests {
 
 	@MockitoBean(name = "coupleClock")
 	private Clock clock;
-
-	@MockitoBean
-	private CoursePlaceLookup placeLookup;
 
 	private long owner;
 	private long partner;
@@ -106,9 +110,7 @@ class SharedCourseUpdateIntegrationTests {
 			new PlaceRequest(501L, List.of(new MenuRequest(null, "파스타", 25_000, true),
 				new MenuRequest(null, "샐러드", 12_000, false))),
 			new PlaceRequest(502L, List.of()), new PlaceRequest(503L, List.of())));
-		long sourceCourseId = courseSaveService.save(owner, UUID.randomUUID(), request,
-			(memberId, placeId) -> Optional.of("장소 " + placeId));
-		sharedCourseId = courseShareService.share(owner, sourceCourseId, UUID.randomUUID()).sharedCourseId();
+		sharedCourseId = shareCourse(request);
 
 		var response = detail().andExpect(status().isOk()).andReturn().getResponse();
 		var body = JsonPath.parse(response.getContentAsString());
@@ -120,6 +122,7 @@ class SharedCourseUpdateIntegrationTests {
 
 	@AfterEach
 	void removeMemberFixtures() {
+		jdbc.update("delete from saved_places where member_id in (?, ?)", owner, partner);
 		jdbc.update("delete from members where id in (?, ?)", owner, partner);
 	}
 
@@ -210,17 +213,17 @@ class SharedCourseUpdateIntegrationTests {
 	@Test
 	void replacesAPlaceAndResolvesItsNewMenusByClientKey() throws Exception {
 		UUID clientKey = UUID.randomUUID();
-		given(placeLookup.findPlaceName(partner, 504)).willReturn(Optional.of("새 장소"));
+		long replacementId = saveReplacementPlace().getId();
 
 		String replacement = """
 			{
 			  "baseStructureVersion": 1,
-			  "placeAdds": [{"clientPlaceKey": "%s", "placeId": 504}],
+			  "placeAdds": [{"clientPlaceKey": "%s", "placeId": %d}],
 			  "placeDeletes": [%d],
 			  "placeOrder": [{"coursePlaceId": %d}, {"clientPlaceKey": "%s"}, {"coursePlaceId": %d}],
 			  "menuUpserts": [{"clientPlaceKey": "%s", "menuId": null, "menuName": "음료", "price": 12000, "selected": true}]
 			}
-			""".formatted(clientKey, coursePlaceIds.getFirst(), coursePlaceIds.get(2), clientKey,
+			""".formatted(clientKey, replacementId, coursePlaceIds.getFirst(), coursePlaceIds.get(2), clientKey,
 			coursePlaceIds.get(1), clientKey);
 		update(owner, UUID.randomUUID(), replacement)
 			.andExpect(status().isNotFound())
@@ -231,7 +234,7 @@ class SharedCourseUpdateIntegrationTests {
 
 		detail()
 			.andExpect(jsonPath("$.data.structureVersion").value(2))
-			.andExpect(jsonPath("$.data.places[*].placeId").value(contains(503, 504, 502)))
+			.andExpect(jsonPath("$.data.places[*].placeId").value(contains(503, Math.toIntExact(replacementId), 502)))
 			.andExpect(jsonPath("$.data.places[0].coursePlaceId").value(coursePlaceIds.get(2)))
 			.andExpect(jsonPath("$.data.places[1].placeName").value("새 장소"))
 			.andExpect(jsonPath("$.data.places[1].menuList[0].menuName").value("음료"))
@@ -243,6 +246,40 @@ class SharedCourseUpdateIntegrationTests {
 		update(owner, UUID.randomUUID(), menuPatch(coursePlaceIds.get(1), menuIds.getFirst(), "삭제된 메뉴", 1_000, false))
 			.andExpect(status().isConflict())
 			.andExpect(jsonPath("$.error.code").value("COURSE-0409-03"));
+	}
+
+	@Test
+	void retainsCoordinatesForBothWalkingLegsWhenReplacingTheMiddlePlace() throws Exception {
+		sharedCourseId = shareCourse(new CreateCourseRequest("도보 코스", List.of(
+			snapshotPlace("출발 장소", 37.5601, 126.9211),
+			snapshotPlace("기존 경유지", 37.5621, 126.9231),
+			snapshotPlace("도착 장소", 37.5641, 126.9251))));
+		var initialResponse = detail().andExpect(status().isOk()).andReturn().getResponse();
+		List<Number> places = JsonPath.read(initialResponse.getContentAsString(), "$.data.places[*].coursePlaceId");
+		SavedPlace replacement = saveReplacementPlace();
+		UUID clientKey = UUID.randomUUID();
+
+		update(partner, UUID.randomUUID(), """
+			{
+			  "baseStructureVersion": 1,
+			  "placeAdds": [{"clientPlaceKey": "%s", "placeId": %d}],
+			  "placeDeletes": [%d],
+			  "placeOrder": [{"coursePlaceId": %d}, {"clientPlaceKey": "%s"}, {"coursePlaceId": %d}]
+			}
+			""".formatted(clientKey, replacement.getId(), places.get(1), places.getFirst(), clientKey, places.getLast()))
+			.andExpect(status().isOk());
+
+		detail()
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.data.places[1].placeId").value(replacement.getId()))
+			.andExpect(jsonPath("$.data.places[1].latitude").value(replacement.getLat()))
+			.andExpect(jsonPath("$.data.places[1].longitude").value(replacement.getLng()))
+			.andExpect(jsonPath("$.data.places[0].coursePlaceId").value(places.getFirst().longValue()))
+			.andExpect(jsonPath("$.data.places[2].coursePlaceId").value(places.getLast().longValue()))
+			.andExpect(jsonPath("$.data.places[*].latitude").value(contains(37.5601, replacement.getLat(), 37.5641)))
+			.andExpect(jsonPath("$.data.places[*].longitude").value(contains(126.9211, replacement.getLng(), 126.9251)))
+			.andExpect(jsonPath("$.data.places[1].estimatedWalkingMinutesFromPrevious").value(nullValue()))
+			.andExpect(jsonPath("$.data.places[2].estimatedWalkingMinutesFromPrevious").value(nullValue()));
 	}
 
 	@Test
@@ -390,6 +427,21 @@ class SharedCourseUpdateIntegrationTests {
 
 	private ResultActions detail() throws Exception {
 		return mvc.perform(get(COURSE, sharedCourseId).with(member(owner)));
+	}
+
+	private long shareCourse(CreateCourseRequest request) {
+		long sourceCourseId = courseSaveService.save(owner, UUID.randomUUID(), request, (memberId, placeId) ->
+			Optional.of(new CoursePlaceLookup.Place("장소 " + placeId, null, null, null, 0.0, 0.0)));
+		return courseShareService.share(owner, sourceCourseId, UUID.randomUUID()).sharedCourseId();
+	}
+
+	private SavedPlace saveReplacementPlace() {
+		return savedPlaceRepository.save(SavedPlace.create(partner, PlaceProvider.KAKAO, "504", "새 장소", "연남로 12",
+			null, null, null, 37.5629, 126.9247, null));
+	}
+
+	private static PlaceRequest snapshotPlace(String name, double latitude, double longitude) {
+		return new PlaceRequest(null, List.of(), new CoursePlaceSnapshotRequest(null, name, null, latitude, longitude));
 	}
 
 	private static String menuPatch(long coursePlaceId, Long menuId, String name, int price, boolean selected) {

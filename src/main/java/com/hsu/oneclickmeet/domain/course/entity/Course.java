@@ -86,8 +86,8 @@ public class Course extends BaseEntity {
 		this.name = name;
 	}
 
-	public CoursePlace addPlace(long originalPlaceId, String name, int position) {
-		CoursePlace place = new CoursePlace(this, new PlaceInput(originalPlaceId, name, position, List.of()));
+	public CoursePlace addPlace(long originalPlaceId, String name, int position, CoursePlaceSnapshot snapshot) {
+		CoursePlace place = new CoursePlace(this, new PlaceInput(originalPlaceId, name, position, List.of(), snapshot));
 		places.add(place);
 		return place;
 	}

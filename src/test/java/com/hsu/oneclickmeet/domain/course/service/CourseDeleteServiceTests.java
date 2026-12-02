@@ -106,6 +106,7 @@ class CourseDeleteServiceTests {
 				new PlaceRequest(503L, List.of(new MenuRequest(null, "파스타", 25_000, true))),
 				new PlaceRequest(501L, List.of()),
 				new PlaceRequest(502L, List.of())));
-		return saveService.save(memberId, requestKey, request, (owner, placeId) -> Optional.of("장소 " + placeId));
+		return saveService.save(memberId, requestKey, request, (owner, placeId) ->
+			Optional.of(new CoursePlaceLookup.Place("장소 " + placeId, null, null, null, 0.0, 0.0)));
 	}
 }

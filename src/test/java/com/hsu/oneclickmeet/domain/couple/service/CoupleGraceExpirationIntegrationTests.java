@@ -13,6 +13,7 @@ import com.hsu.oneclickmeet.domain.course.dto.request.UpdateSharedCourseRequest;
 import com.hsu.oneclickmeet.domain.course.dto.request.UpdateSharedCourseRequest.MenuUpsert;
 import com.hsu.oneclickmeet.domain.course.dto.response.CourseListResponse;
 import com.hsu.oneclickmeet.domain.course.dto.response.SharedCourseDetailResponse;
+import com.hsu.oneclickmeet.domain.course.service.CoursePlaceLookup;
 import com.hsu.oneclickmeet.domain.course.service.CourseReadService;
 import com.hsu.oneclickmeet.domain.course.service.CourseSaveService;
 import com.hsu.oneclickmeet.domain.course.service.CourseShareService;
@@ -220,7 +221,8 @@ class CoupleGraceExpirationIntegrationTests {
 		var request = new CreateCourseRequest(name, List.of(
 				new PlaceRequest(501L, List.of(new MenuRequest(null, "파스타", 25_000, false))),
 				new PlaceRequest(502L, List.of()), new PlaceRequest(503L, List.of())));
-		long sourceId = courseSave.save(owner, UUID.randomUUID(), request, (memberId, placeId) -> Optional.of("장소 " + placeId));
+		long sourceId = courseSave.save(owner, UUID.randomUUID(), request, (memberId, placeId) ->
+			Optional.of(new CoursePlaceLookup.Place("장소 " + placeId, null, null, null, 0.0, 0.0)));
 		long sharedId = courseShare.share(owner, sourceId, UUID.randomUUID()).sharedCourseId();
 		return new SharedFixture(sourceId, sharedId);
 	}
