@@ -29,7 +29,8 @@ import static org.assertj.core.api.Assertions.tuple;
 @ActiveProfiles("test")
 class CourseReadServiceTests {
 
-	private static final CoursePlaceLookup AVAILABLE_PLACES = (memberId, placeId) -> Optional.of("장소 " + placeId);
+	private static final CoursePlaceLookup AVAILABLE_PLACES = (memberId, placeId) ->
+		Optional.of(new CoursePlaceLookup.Place("장소 " + placeId, null, null, null, 0.0, 0.0));
 
 	@Autowired
 	private CourseSaveService saveService;
@@ -207,8 +208,8 @@ class CourseReadServiceTests {
 
 		assertThatThrownBy(() -> saveService.save(memberId, UUID.randomUUID(), request("저장 실패 코스"),
 			(owner, placeId) -> placeId == 501L
-				? Optional.of("가".repeat(256))
-				: AVAILABLE_PLACES.findPlaceName(owner, placeId)))
+				? Optional.of(new CoursePlaceLookup.Place("가".repeat(256), null, null, null, 0.0, 0.0))
+				: AVAILABLE_PLACES.findPlace(owner, placeId)))
 			.isInstanceOf(DataIntegrityViolationException.class);
 
 		assertThat(readService.list(memberId, null, 20).items()).extracting(Item::courseId).containsExactly(courseId);

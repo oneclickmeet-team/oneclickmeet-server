@@ -6,6 +6,7 @@ import com.hsu.oneclickmeet.domain.course.dto.request.CreateCourseRequest;
 import com.hsu.oneclickmeet.domain.course.dto.request.CreateCourseRequest.MenuRequest;
 import com.hsu.oneclickmeet.domain.course.dto.request.CreateCourseRequest.PlaceRequest;
 import com.hsu.oneclickmeet.domain.course.repository.SharedCourseRepository;
+import com.hsu.oneclickmeet.domain.course.service.CoursePlaceLookup;
 import com.hsu.oneclickmeet.domain.course.service.CourseSaveService;
 import com.hsu.oneclickmeet.domain.course.service.CourseShareService;
 import com.jayway.jsonpath.DocumentContext;
@@ -272,7 +273,8 @@ class SharedCourseCancellationIntegrationTests {
 		var request = new CreateCourseRequest("원본 코스", List.of(
 			new PlaceRequest(501L, List.of(new MenuRequest(null, "파스타", 25_000, true))),
 			new PlaceRequest(502L, List.of()), new PlaceRequest(503L, List.of())));
-		return courseSave.save(memberId, UUID.randomUUID(), request, (ownerId, placeId) -> Optional.of("장소 " + placeId));
+		return courseSave.save(memberId, UUID.randomUUID(), request, (ownerId, placeId) ->
+			Optional.of(new CoursePlaceLookup.Place("장소 " + placeId, null, null, null, 0.0, 0.0)));
 	}
 
 	private ResultActions cancel(long memberId) throws Exception {

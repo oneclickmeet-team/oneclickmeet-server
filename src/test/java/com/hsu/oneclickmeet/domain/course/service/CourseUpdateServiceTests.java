@@ -68,7 +68,7 @@ class CourseUpdateServiceTests {
 		long courseId = saveService.save(owner, UUID.randomUUID(), create, (memberId, placeId) -> {
 			assertThat(memberId).isEqualTo(owner);
 			assertThat(placeId).isEqualTo(501L);
-			return Optional.of("기존 보관함 장소");
+			return Optional.of(new CoursePlaceLookup.Place("기존 보관함 장소", null, null, null, 0.0, 0.0));
 		});
 		var original = readService.detail(owner, courseId);
 		assertThat(original.places()).extracting(Place::placeId, Place::placeName, Place::provider,
@@ -300,7 +300,8 @@ class CourseUpdateServiceTests {
 			new CreateCourseRequest.PlaceRequest(502L, List.of(
 				new CreateCourseRequest.MenuRequest(null, "파스타", 20000, true))),
 			new CreateCourseRequest.PlaceRequest(503L, List.of())));
-		long courseId = saveService.save(owner, key, request, (memberId, placeId) -> Optional.of("장소 " + placeId));
+		long courseId = saveService.save(owner, key, request, (memberId, placeId) ->
+			Optional.of(new CoursePlaceLookup.Place("장소 " + placeId, null, null, null, 0.0, 0.0)));
 		return readService.detail(owner, courseId);
 	}
 

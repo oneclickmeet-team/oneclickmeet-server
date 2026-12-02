@@ -8,6 +8,7 @@ import com.hsu.oneclickmeet.domain.course.dto.response.SharedCourseUpdateRespons
 import com.hsu.oneclickmeet.domain.course.entity.Course;
 import com.hsu.oneclickmeet.domain.course.entity.CoursePlace;
 import com.hsu.oneclickmeet.domain.course.entity.CoursePlaceMenu;
+import com.hsu.oneclickmeet.domain.course.entity.CoursePlaceSnapshot;
 import com.hsu.oneclickmeet.domain.course.entity.SharedCourse;
 import com.hsu.oneclickmeet.domain.course.entity.SharedCourseUpdateReplay;
 import com.hsu.oneclickmeet.domain.course.exception.CourseErrorCode;
@@ -174,9 +175,11 @@ public class SharedCourseUpdateService {
 			} else {
 				UUID key = order.clientPlaceKey();
 				long placeId = placeAdds.get(key);
-				String name = placeLookup.flatMap(lookup -> lookup.findPlaceName(memberId, placeId))
+				var place = placeLookup.flatMap(lookup -> lookup.findPlace(memberId, placeId))
 						.orElseThrow(() -> new BusinessException(CourseErrorCode.SOURCE_PLACE_NOT_FOUND));
-				newPlaces.put(key, course.addPlace(placeId, name, position++));
+				var snapshot = new CoursePlaceSnapshot(place.provider(), place.providerPlaceId(), place.address(),
+						place.latitude(), place.longitude());
+				newPlaces.put(key, course.addPlace(placeId, place.name(), position++, snapshot));
 			}
 		}
 		return newPlaces;

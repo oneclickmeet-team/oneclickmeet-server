@@ -4,6 +4,7 @@ import com.hsu.oneclickmeet.domain.couple.entity.Couple;
 import com.hsu.oneclickmeet.domain.couple.repository.CoupleRepository;
 import com.hsu.oneclickmeet.domain.course.dto.request.CreateCourseRequest;
 import com.hsu.oneclickmeet.domain.course.dto.request.CreateCourseRequest.PlaceRequest;
+import com.hsu.oneclickmeet.domain.course.service.CoursePlaceLookup;
 import com.hsu.oneclickmeet.domain.course.service.CourseSaveService;
 import com.hsu.oneclickmeet.domain.course.service.CourseShareService;
 import com.hsu.oneclickmeet.domain.place.entity.PlaceProvider;
@@ -420,7 +421,8 @@ class CommentIntegrationTests {
 	private long savePersonalCourse(long memberId) {
 		var request = new CreateCourseRequest("연남 코스", List.of(
 			new PlaceRequest(501L, List.of()), new PlaceRequest(502L, List.of()), new PlaceRequest(503L, List.of())));
-		return courseSave.save(memberId, UUID.randomUUID(), request, (id, placeId) -> Optional.of("장소 " + placeId));
+		return courseSave.save(memberId, UUID.randomUUID(), request, (id, placeId) ->
+			Optional.of(new CoursePlaceLookup.Place("장소 " + placeId, null, null, null, 0.0, 0.0)));
 	}
 
 	private long sharePlace() {

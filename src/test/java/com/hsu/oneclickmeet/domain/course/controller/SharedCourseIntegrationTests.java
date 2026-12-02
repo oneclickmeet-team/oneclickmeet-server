@@ -6,6 +6,7 @@ import com.hsu.oneclickmeet.domain.course.dto.request.CreateCourseRequest;
 import com.hsu.oneclickmeet.domain.course.dto.request.CreateCourseRequest.MenuRequest;
 import com.hsu.oneclickmeet.domain.course.dto.request.CreateCourseRequest.PlaceRequest;
 import com.hsu.oneclickmeet.domain.course.repository.CourseRequestLock;
+import com.hsu.oneclickmeet.domain.course.service.CoursePlaceLookup;
 import com.hsu.oneclickmeet.domain.course.service.CourseSaveService;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.AfterEach;
@@ -421,7 +422,8 @@ class SharedCourseIntegrationTests {
 			new PlaceRequest(503L, List.of(new MenuRequest(null, "파스타", 25_000, true),
 				new MenuRequest(null, "샐러드", 12_000, false))),
 			new PlaceRequest(501L, List.of()), new PlaceRequest(502L, List.of())));
-		return courseSaveService.save(memberId, UUID.randomUUID(), request, (ownerId, placeId) -> Optional.of("장소 " + placeId));
+		return courseSaveService.save(memberId, UUID.randomUUID(), request, (ownerId, placeId) ->
+			Optional.of(new CoursePlaceLookup.Place("장소 " + placeId, null, null, null, 0.0, 0.0)));
 	}
 
 	private long createShare(long memberId, long sourceCourseId, UUID key) throws Exception {
