@@ -1,5 +1,8 @@
 package com.hsu.oneclickmeet.domain.course.service;
 
+import com.hsu.oneclickmeet.domain.activity.entity.ActivityType;
+import com.hsu.oneclickmeet.domain.activity.service.ActivityEvent;
+import com.hsu.oneclickmeet.domain.activity.service.ActivityRecorder;
 import com.hsu.oneclickmeet.domain.course.exception.CourseErrorCode;
 import com.hsu.oneclickmeet.domain.course.repository.CourseLibraryRepository;
 import com.hsu.oneclickmeet.domain.course.repository.CourseRepository;
@@ -15,6 +18,7 @@ public class CourseDeleteService {
 
 	private final CourseRepository courseRepository;
 	private final CourseLibraryRepository courseLibraryRepository;
+	private final ActivityRecorder activityRecorder;
 
 	@Transactional(isolation = Isolation.READ_COMMITTED)
 	public void delete(long memberId, long courseId) {
@@ -24,5 +28,7 @@ public class CourseDeleteService {
 		if (courseLibraryRepository.deleteOwnedLinks(memberId, courseId) == 0) {
 			throw new BusinessException(CourseErrorCode.NOT_FOUND);
 		}
+		activityRecorder.record(new ActivityEvent(memberId, null, ActivityType.COURSE_DELETED,
+				"COURSE", courseId, "개인 보관함에서 코스를 삭제했어요"));
 	}
 }

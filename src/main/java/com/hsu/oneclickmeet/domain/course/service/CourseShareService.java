@@ -1,5 +1,8 @@
 package com.hsu.oneclickmeet.domain.course.service;
 
+import com.hsu.oneclickmeet.domain.activity.entity.ActivityType;
+import com.hsu.oneclickmeet.domain.activity.service.ActivityEvent;
+import com.hsu.oneclickmeet.domain.activity.service.ActivityRecorder;
 import com.hsu.oneclickmeet.domain.couple.entity.Couple;
 import com.hsu.oneclickmeet.domain.couple.entity.CoupleStatus;
 import com.hsu.oneclickmeet.domain.couple.exception.CoupleErrorCode;
@@ -37,18 +40,20 @@ public class CourseShareService {
 	private final CourseShareRequestRepository shareRequests;
 	private final CourseRequestLock requestLock;
 	private final CoupleRepository couples;
+	private final ActivityRecorder activityRecorder;
 	private final Clock clock;
 
 	public CourseShareService(CourseRepository courses, CourseLibraryRepository courseLibraries,
 			SharedCourseRepository sharedCourses,
 			CourseShareRequestRepository shareRequests, CourseRequestLock requestLock, CoupleRepository couples,
-			@Qualifier("coupleClock") Clock clock) {
+			ActivityRecorder activityRecorder, @Qualifier("coupleClock") Clock clock) {
 		this.courses = courses;
 		this.courseLibraries = courseLibraries;
 		this.sharedCourses = sharedCourses;
 		this.shareRequests = shareRequests;
 		this.requestLock = requestLock;
 		this.couples = couples;
+		this.activityRecorder = activityRecorder;
 		this.clock = clock;
 	}
 
@@ -83,6 +88,8 @@ public class CourseShareService {
 		CourseShareRequest request = previous.orElseGet(() -> new CourseShareRequest(memberId, sourceCourseId, requestKey));
 		request.complete(shared.getId(), clock.instant().plus(REPLAY_LIFETIME));
 		shareRequests.save(request);
+		activityRecorder.record(new ActivityEvent(memberId, couple.partnerId(memberId), ActivityType.COURSE_SHARED,
+				"SHARED_COURSE", shared.getId(), "코스를 공유했어요"));
 		return new CourseShareResponse(shared.getId(), sourceCourseId);
 	}
 
